@@ -1,0 +1,1321 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TRIDENT SCANNER — 模擬掃描器</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@300;400;500;600;700&family=Orbitron:wght@400;700;900&display=swap');
+
+:root {
+  --bg:       #020408;
+  --bg2:      #060d14;
+  --bg3:      #0b1520;
+  --panel:    #0d1e2e;
+  --border:   #1a3a52;
+  --border2:  #0f2a40;
+  --cyan:     #00d4ff;
+  --cyan2:    #00a8cc;
+  --green:    #00ff88;
+  --green2:   #00cc66;
+  --yellow:   #ffd700;
+  --orange:   #ff8c00;
+  --red:      #ff3355;
+  --red2:     #cc2244;
+  --purple:   #bb44ff;
+  --text:     #c8e0f0;
+  --text2:    #7a9ab0;
+  --text3:    #3a5a70;
+  --glow-c:   0 0 12px rgba(0,212,255,0.5);
+  --glow-g:   0 0 12px rgba(0,255,136,0.5);
+  --glow-r:   0 0 12px rgba(255,51,85,0.5);
+}
+
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body { height:100%; background:var(--bg); color:var(--text); font-family:'Rajdhani', sans-serif; font-size:14px; overflow-x:hidden; }
+
+/* ─── SCANLINE OVERLAY ─── */
+body::before {
+  content:''; position:fixed; inset:0; pointer-events:none; z-index:9999;
+  background:repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px);
+}
+
+/* ─── HEADER ─── */
+#hdr {
+  display:flex; align-items:center; justify-content:space-between;
+  padding:10px 20px; border-bottom:1px solid var(--border);
+  background:linear-gradient(90deg, var(--bg2), #05121e);
+  position:sticky; top:0; z-index:100;
+}
+.logo { font-family:'Orbitron', sans-serif; font-size:20px; font-weight:900; letter-spacing:4px; color:var(--cyan); text-shadow:var(--glow-c); }
+.logo span { color:var(--green); }
+.hdr-status { display:flex; gap:16px; align-items:center; font-family:'Share Tech Mono', monospace; font-size:11px; }
+.dot { width:8px; height:8px; border-radius:50%; display:inline-block; margin-right:5px; }
+.dot.green { background:var(--green); box-shadow:var(--glow-g); animation:pulse 2s infinite; }
+.dot.red   { background:var(--red); }
+.dot.yellow{ background:var(--yellow); animation:pulse 1.5s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+/* ─── LAYOUT ─── */
+#wrap { display:grid; grid-template-columns:260px 1fr; grid-template-rows:auto 1fr; min-height:calc(100vh - 51px); gap:0; }
+#sidebar { grid-row:1/3; border-right:1px solid var(--border); background:var(--bg2); overflow-y:auto; padding:16px 12px; }
+#main { padding:16px; overflow-y:auto; }
+
+/* ─── SIDEBAR ─── */
+.sb-section { margin-bottom:20px; }
+.sb-title { font-family:'Orbitron', sans-serif; font-size:9px; letter-spacing:3px; color:var(--cyan2); border-bottom:1px solid var(--border2); padding-bottom:6px; margin-bottom:10px; }
+
+.cfg-row { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+.cfg-label { color:var(--text2); font-size:12px; font-family:'Share Tech Mono', monospace; }
+.cfg-val { background:var(--bg3); border:1px solid var(--border); color:var(--cyan); font-family:'Share Tech Mono', monospace; font-size:11px; padding:3px 6px; border-radius:3px; width:90px; text-align:right; }
+.cfg-val:focus { outline:none; border-color:var(--cyan); box-shadow:var(--glow-c); }
+
+.btn { cursor:pointer; border:none; border-radius:4px; font-family:'Orbitron', monospace; font-size:11px; letter-spacing:1px; padding:9px 16px; width:100%; margin-bottom:8px; transition:all .15s; }
+.btn-start { background:linear-gradient(135deg,#003a22,#005533); color:var(--green); border:1px solid var(--green2); }
+.btn-start:hover { background:linear-gradient(135deg,#005533,#007744); box-shadow:var(--glow-g); }
+.btn-stop  { background:linear-gradient(135deg,#3a0010,#550022); color:var(--red); border:1px solid var(--red2); }
+.btn-stop:hover  { box-shadow:var(--glow-r); }
+.btn-clear { background:var(--bg3); color:var(--text2); border:1px solid var(--border); }
+.btn:active { transform:scale(.97); }
+
+.equity-box { background:var(--bg3); border:1px solid var(--border); border-radius:6px; padding:10px; margin-bottom:10px; }
+.eq-label { color:var(--text3); font-size:10px; font-family:'Share Tech Mono', monospace; letter-spacing:2px; }
+.eq-val { color:var(--yellow); font-family:'Orbitron', sans-serif; font-size:18px; font-weight:700; margin:2px 0; }
+
+/* ─── STATS CARDS ─── */
+#stats-row { display:grid; grid-template-columns:repeat(5, 1fr); gap:10px; margin-bottom:16px; }
+.stat-card {
+  background:var(--panel); border:1px solid var(--border2); border-radius:6px;
+  padding:12px 14px; position:relative; overflow:hidden;
+}
+.stat-card::before { content:''; position:absolute; top:0; left:0; right:0; height:2px; background:var(--accent,var(--cyan)); }
+.stat-label { font-size:10px; color:var(--text2); letter-spacing:2px; font-family:'Share Tech Mono', monospace; text-transform:uppercase; }
+.stat-val { font-family:'Orbitron', sans-serif; font-size:22px; font-weight:700; color:var(--accent,var(--cyan)); margin-top:4px; }
+.stat-sub { font-size:11px; color:var(--text3); margin-top:2px; }
+
+/* ─── TABS ─── */
+.tabs { display:flex; gap:0; border-bottom:1px solid var(--border); margin-bottom:14px; }
+.tab { padding:8px 20px; cursor:pointer; font-family:'Orbitron', sans-serif; font-size:10px; letter-spacing:2px; color:var(--text2); border-bottom:2px solid transparent; transition:all .15s; }
+.tab.active { color:var(--cyan); border-bottom-color:var(--cyan); background:rgba(0,212,255,0.05); }
+.tab:hover:not(.active) { color:var(--text); background:rgba(255,255,255,0.03); }
+.tab-panel { display:none; }
+.tab-panel.active { display:block; }
+
+/* ─── SIGNAL TABLE ─── */
+.tbl-wrap { overflow-x:auto; }
+table { width:100%; border-collapse:collapse; font-family:'Share Tech Mono', monospace; font-size:11px; }
+th { background:var(--bg3); color:var(--cyan2); text-align:left; padding:8px 10px; border-bottom:1px solid var(--border); letter-spacing:1px; font-size:10px; white-space:nowrap; }
+td { padding:6px 10px; border-bottom:1px solid var(--border2); vertical-align:middle; white-space:nowrap; }
+tr:hover td { background:rgba(0,212,255,0.03); }
+
+.ai-likely { background:rgba(255,215,0,.06) !important; border-left:2px solid var(--yellow) !important; }
+.ai-likely td:first-child { padding-left:8px; }
+
+/* badges */
+.badge { display:inline-block; padding:2px 7px; border-radius:3px; font-size:10px; font-weight:600; letter-spacing:1px; }
+.badge-long  { background:rgba(0,255,136,.15); color:var(--green); border:1px solid var(--green2); }
+.badge-short { background:rgba(255,51,85,.15); color:var(--red); border:1px solid var(--red2); }
+.badge-ai    { background:rgba(255,215,0,.2); color:var(--yellow); border:1px solid rgba(255,215,0,.5); animation:pulse 2s infinite; }
+.badge-pass  { background:rgba(0,212,255,.1); color:var(--cyan); border:1px solid rgba(0,212,255,.3); }
+.badge-fail  { background:rgba(255,51,85,.1); color:var(--red2); border:1px solid rgba(255,51,85,.2); }
+
+.score-bar { display:inline-flex; align-items:center; gap:6px; }
+.score-pip-wrap { display:flex; gap:2px; }
+.pip { width:6px; height:6px; border-radius:1px; background:var(--border); }
+.pip.on { background:var(--green); box-shadow:0 0 4px rgba(0,255,136,.6); }
+.pip.warn { background:var(--yellow); }
+.pip.hot  { background:var(--red); }
+
+.criteria-chips { display:flex; flex-wrap:wrap; gap:3px; max-width:320px; }
+.chip { font-size:9px; padding:1px 5px; border-radius:2px; letter-spacing:.5px; }
+.chip.ok  { background:rgba(0,255,136,.1); color:var(--green); border:1px solid rgba(0,255,136,.2); }
+.chip.bad { background:rgba(255,51,85,.1); color:var(--red2); border:1px solid rgba(255,51,85,.15); }
+.chip.warn{ background:rgba(255,215,0,.1); color:var(--yellow); border:1px solid rgba(255,215,0,.2); }
+
+/* ─── LOG PANEL ─── */
+#logbox {
+  background:var(--bg2); border:1px solid var(--border); border-radius:6px;
+  font-family:'Share Tech Mono', monospace; font-size:11px;
+  height:340px; overflow-y:auto; padding:10px 12px;
+}
+.log-entry { margin-bottom:4px; line-height:1.6; border-left:2px solid transparent; padding-left:8px; }
+.log-time   { color:var(--text3); }
+.log-info   { border-left-color:var(--cyan2); }
+.log-warn   { border-left-color:var(--yellow); color:var(--yellow); }
+.log-signal { border-left-color:var(--green); }
+.log-ai     { border-left-color:var(--purple); color:var(--purple); }
+.log-err    { border-left-color:var(--red); color:var(--red); }
+
+/* ─── CHART MINI ─── */
+.mini-chart { display:flex; align-items:flex-end; gap:1px; height:28px; }
+.bar { flex:1; min-width:2px; border-radius:1px 1px 0 0; background:var(--text3); }
+.bar.up { background:var(--green); opacity:.8; }
+.bar.dn { background:var(--red); opacity:.8; }
+
+/* ─── SCANNING ANIMATION ─── */
+#scan-overlay {
+  position:fixed; inset:0; background:rgba(2,4,8,.85); z-index:200;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  font-family:'Orbitron', sans-serif; display:none;
+}
+.scan-ring { width:80px; height:80px; border-radius:50%; border:2px solid transparent; border-top-color:var(--cyan); animation:spin .8s linear infinite; margin-bottom:16px; }
+.scan-ring2 { width:56px; height:56px; border:2px solid transparent; border-bottom-color:var(--green); animation:spin 1.2s linear infinite reverse; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); }
+@keyframes spin { to { transform:rotate(360deg); } }
+.scan-txt { color:var(--cyan); font-size:13px; letter-spacing:3px; }
+.scan-sym { color:var(--text2); font-size:11px; margin-top:8px; }
+
+/* ─── RESPONSIVE ─── */
+@media(max-width:900px){
+  #wrap { grid-template-columns:1fr; }
+  #sidebar { display:none; }
+  #stats-row { grid-template-columns:repeat(3,1fr); }
+}
+
+/* ─── SCROLLBAR ─── */
+::-webkit-scrollbar { width:4px; height:4px; }
+::-webkit-scrollbar-track { background:var(--bg2); }
+::-webkit-scrollbar-thumb { background:var(--border); border-radius:2px; }
+
+/* ─── HEAT ROW ─── */
+.heat-10 { color: #ff3355; }
+.heat-9  { color: #ff5500; }
+.heat-8  { color: #ff8800; }
+.heat-7  { color: #ffcc00; }
+.heat-6  { color: #ccff00; }
+.heat-5  { color: #00ff88; }
+
+/* ─── DETAIL MODAL ─── */
+#modal { display:none; position:fixed; inset:0; z-index:300; background:rgba(2,4,8,.92); align-items:center; justify-content:center; }
+#modal.open { display:flex; }
+.modal-box { background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:24px; width:640px; max-width:95vw; max-height:85vh; overflow-y:auto; }
+.modal-title { font-family:'Orbitron', sans-serif; font-size:16px; color:var(--cyan); margin-bottom:16px; }
+.modal-close { float:right; cursor:pointer; color:var(--text2); font-size:18px; background:none; border:none; }
+.modal-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.mrow { display:flex; flex-direction:column; gap:4px; }
+.mlabel { font-size:9px; color:var(--text3); letter-spacing:2px; font-family:'Share Tech Mono', monospace; }
+.mval { font-family:'Share Tech Mono', monospace; font-size:13px; color:var(--text); }
+.criteria-full { display:flex; flex-wrap:wrap; gap:4px; margin-top:12px; }
+
+/* ─── HEATMAP TABLE ─── */
+.hm-cell { padding:4px 8px; border-radius:3px; text-align:center; cursor:pointer; transition:all .15s; }
+.hm-cell:hover { transform:scale(1.05); }
+
+/* scrollable log */
+#logbox::-webkit-scrollbar { width:3px; }
+</style>
+</head>
+<body>
+
+<!-- SCAN OVERLAY -->
+<div id="scan-overlay">
+  <div style="position:relative;width:80px;height:80px;">
+    <div class="scan-ring"></div>
+    <div class="scan-ring2"></div>
+  </div>
+  <div class="scan-txt" style="margin-top:20px;">SCANNING MARKET</div>
+  <div class="scan-sym" id="scan-sym-txt">初始化中...</div>
+</div>
+
+<!-- DETAIL MODAL -->
+<div id="modal">
+  <div class="modal-box">
+    <button class="modal-close" onclick="closeModal()">✕</button>
+    <div class="modal-title" id="modal-title">SIGNAL DETAIL</div>
+    <div id="modal-body"></div>
+  </div>
+</div>
+
+<!-- HEADER -->
+<div id="hdr">
+  <div class="logo">TRIDENT<span>SCAN</span></div>
+  <div class="hdr-status">
+    <span><span class="dot" id="ws-dot" style="background:var(--text3)"></span><span id="ws-txt">離線</span></span>
+    <span id="loop-txt" style="color:var(--text3)">LOOP —</span>
+    <span id="equity-mini" style="color:var(--yellow); font-size:12px;">$—</span>
+    <span id="clock-txt" style="color:var(--text3)">--:--:--</span>
+  </div>
+</div>
+
+<!-- WRAP -->
+<div id="wrap">
+  <!-- SIDEBAR -->
+  <div id="sidebar">
+    <div class="sb-section">
+      <div class="sb-title">帳戶設定（模擬）</div>
+      <div class="equity-box">
+        <div class="eq-label">模擬淨值</div>
+        <div class="eq-val" id="sim-equity-display">$1,000</div>
+      </div>
+      <div class="cfg-row"><span class="cfg-label">EQUITY ($)</span><input class="cfg-val" id="cfg-equity" value="1000"></div>
+    </div>
+
+    <div class="sb-section">
+      <div class="sb-title">掃描設定</div>
+      <div class="cfg-row"><span class="cfg-label">LOOP_SEC</span><input class="cfg-val" id="cfg-loop" value="60"></div>
+      <div class="cfg-row"><span class="cfg-label">AI_TOP_N</span><input class="cfg-val" id="cfg-topn" value="10"></div>
+      <div class="cfg-row"><span class="cfg-label">MIN_CONF</span><input class="cfg-val" id="cfg-minconf" value="85"></div>
+      <div class="cfg-row"><span class="cfg-label">MIN_RR</span><input class="cfg-val" id="cfg-minrr" value="1.5"></div>
+    </div>
+
+    <div class="sb-section">
+      <div class="sb-title">風控設定</div>
+      <div class="cfg-row"><span class="cfg-label">MAX_SL%</span><input class="cfg-val" id="cfg-maxsl" value="8"></div>
+      <div class="cfg-row"><span class="cfg-label">MIN_SL%</span><input class="cfg-val" id="cfg-minsl" value="0.8"></div>
+      <div class="cfg-row"><span class="cfg-label">MAX_SPREAD%</span><input class="cfg-val" id="cfg-maxspread" value="0.08"></div>
+      <div class="cfg-row"><span class="cfg-label">MIN_LIQ</span><input class="cfg-val" id="cfg-minliq" value="80"></div>
+    </div>
+
+    <div class="sb-section">
+      <div class="sb-title">方向</div>
+      <div class="cfg-row">
+        <span class="cfg-label">DIRECTION</span>
+        <select class="cfg-val" id="cfg-dir" style="width:90px">
+          <option value="BOTH">BOTH</option>
+          <option value="LONG">LONG</option>
+          <option value="SHORT">SHORT</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="sb-section">
+      <div class="sb-title">AI API KEY</div>
+      <input class="cfg-val" id="cfg-apikey" placeholder="sk-ant-..." style="width:100%;font-size:10px;" type="password">
+      <div style="color:var(--text3);font-size:10px;margin-top:4px;">用於AI信心評估（可選）</div>
+    </div>
+
+    <button class="btn btn-start" id="btn-start" onclick="startScanning()">▶ 開始掃描</button>
+    <button class="btn btn-stop" id="btn-stop" onclick="stopScanning()" disabled>■ 停止</button>
+    <button class="btn btn-clear" onclick="clearAll()">🗑 清除紀錄</button>
+  </div>
+
+  <!-- MAIN CONTENT -->
+  <div id="main">
+    <!-- STATS -->
+    <div id="stats-row">
+      <div class="stat-card" style="--accent:var(--cyan)">
+        <div class="stat-label">掃描次數</div>
+        <div class="stat-val" id="st-loops">0</div>
+        <div class="stat-sub">循環</div>
+      </div>
+      <div class="stat-card" style="--accent:var(--yellow)">
+        <div class="stat-label">信號總數</div>
+        <div class="stat-val" id="st-signals">0</div>
+        <div class="stat-sub">符合條件</div>
+      </div>
+      <div class="stat-card" style="--accent:var(--purple)">
+        <div class="stat-label">AI 可能進場</div>
+        <div class="stat-val" id="st-ai">0</div>
+        <div class="stat-sub">高信心標的</div>
+      </div>
+      <div class="stat-card" style="--accent:var(--green)">
+        <div class="stat-label">多頭信號</div>
+        <div class="stat-val" id="st-longs">0</div>
+        <div class="stat-sub">LONG</div>
+      </div>
+      <div class="stat-card" style="--accent:var(--red)">
+        <div class="stat-label">空頭信號</div>
+        <div class="stat-val" id="st-shorts">0</div>
+        <div class="stat-sub">SHORT</div>
+      </div>
+    </div>
+
+    <!-- TABS -->
+    <div class="tabs">
+      <div class="tab active" onclick="showTab('signals')">📡 即時信號</div>
+      <div class="tab" onclick="showTab('log')">📋 掃描日誌</div>
+      <div class="tab" onclick="showTab('stats')">📊 統計分析</div>
+      <div class="tab" onclick="showTab('heatmap')">🔥 熱力圖</div>
+    </div>
+
+    <!-- TAB: SIGNALS -->
+    <div class="tab-panel active" id="tab-signals">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <div style="color:var(--text2);font-size:12px;">
+          <span style="color:var(--yellow)">●</span> 黃框 = AI 評估可能進場（≥7/10項通過）
+        </div>
+        <input id="search-sym" placeholder="搜尋標的..." style="background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:5px 10px;border-radius:3px;font-size:11px;width:160px;" oninput="renderSignalTable()">
+      </div>
+      <div class="tbl-wrap">
+        <table id="signal-table">
+          <thead>
+            <tr>
+              <th>時間</th>
+              <th>標的</th>
+              <th>方向</th>
+              <th>Mid</th>
+              <th>SL%</th>
+              <th>TP%</th>
+              <th>RR</th>
+              <th>分數</th>
+              <th>通過項</th>
+              <th>AI標記</th>
+              <th>條件明細</th>
+              <th>詳情</th>
+            </tr>
+          </thead>
+          <tbody id="signal-tbody"></tbody>
+        </table>
+      </div>
+      <div id="no-signal" style="text-align:center;padding:60px;color:var(--text3);font-family:'Orbitron',sans-serif;font-size:12px;letter-spacing:2px;">
+        等待掃描開始...
+      </div>
+    </div>
+
+    <!-- TAB: LOG -->
+    <div class="tab-panel" id="tab-log">
+      <div style="display:flex;justify-content:space-between;margin-bottom:8px;">
+        <div style="color:var(--text2);font-size:11px;">掃描日誌（最新1000條）</div>
+        <div style="display:flex;gap:8px;font-size:11px;">
+          <label><input type="checkbox" id="log-info" checked> INFO</label>
+          <label><input type="checkbox" id="log-signal" checked> SIGNAL</label>
+          <label><input type="checkbox" id="log-ai" checked> AI</label>
+          <label><input type="checkbox" id="log-warn" checked> WARN</label>
+        </div>
+      </div>
+      <div id="logbox"></div>
+    </div>
+
+    <!-- TAB: STATS -->
+    <div class="tab-panel" id="tab-stats">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+        <div>
+          <div style="color:var(--cyan);font-family:'Orbitron',sans-serif;font-size:11px;letter-spacing:2px;margin-bottom:10px;">條件通過率（上榜標的）</div>
+          <div id="criteria-stats"></div>
+        </div>
+        <div>
+          <div style="color:var(--red);font-family:'Orbitron',sans-serif;font-size:11px;letter-spacing:2px;margin-bottom:10px;">
+            🔴 最常缺的條件（未達6項標的）
+            <span id="below-count" style="color:var(--text3);font-size:10px;margin-left:8px;font-family:'Share Tech Mono',monospace"></span>
+          </div>
+          <div id="missing-stats"></div>
+        </div>
+        <div>
+          <div style="color:var(--cyan);font-family:'Orbitron',sans-serif;font-size:11px;letter-spacing:2px;margin-bottom:10px;">Top 信號標的</div>
+          <div id="top-symbols"></div>
+        </div>
+        <div>
+          <div style="color:var(--cyan);font-family:'Orbitron',sans-serif;font-size:11px;letter-spacing:2px;margin-bottom:10px;">RR 分布</div>
+          <div id="rr-dist"></div>
+        </div>
+        <div style="grid-column:1/-1">
+          <div style="color:var(--cyan);font-family:'Orbitron',sans-serif;font-size:11px;letter-spacing:2px;margin-bottom:10px;">每小時信號分布</div>
+          <div id="hourly-chart" style="display:flex;align-items:flex-end;gap:3px;height:80px;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB: HEATMAP -->
+    <div class="tab-panel" id="tab-heatmap">
+      <div style="color:var(--text2);font-size:11px;margin-bottom:10px;">點擊標的查看詳情 | 顏色深度 = 信號次數</div>
+      <div id="heatmap-grid" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+// TRIDENT SCANNER — 完整邏輯（不下單，只記錄）
+// ═══════════════════════════════════════════════════════════
+
+// ─── 狀態 ───
+const state = {
+  running: false,
+  loopCount: 0,
+  signals: [],       // 所有信號紀錄
+  logs: [],          // 日誌
+  loopTimer: null,
+  priceCache: new Map(),   // sym -> {bid,ask,mid,spreadPct,bidQty,askQty}
+  ticker24h: new Map(),
+  klineCache: new Map(),   // key -> {ts, data}
+  oiCache: new Map(),
+  fundCache: new Map(),
+  statsBySymbol: new Map(), // sym -> {count, aiCount, lastScore}
+  statsByHour: new Array(24).fill(0),
+  criteriaCounts: {},
+  missingCounts: {},        // 未達標時缺哪些項
+  belowThresholdCount: 0,   // 掃到但未達 6 項的標的數
+};
+
+// ─── CONFIG (live-read from inputs) ───
+function getCfg() {
+  return {
+    equity:     parseFloat(document.getElementById('cfg-equity').value) || 1000,
+    loopSec:    parseInt(document.getElementById('cfg-loop').value) || 60,
+    topN:       parseInt(document.getElementById('cfg-topn').value) || 10,
+    minConf:    parseInt(document.getElementById('cfg-minconf').value) || 85,
+    minRR:      parseFloat(document.getElementById('cfg-minrr').value) || 1.5,
+    maxSL:      parseFloat(document.getElementById('cfg-maxsl').value) / 100 || 0.08,
+    minSL:      parseFloat(document.getElementById('cfg-minsl').value) / 100 || 0.008,
+    maxSpread:  parseFloat(document.getElementById('cfg-maxspread').value) / 100 || 0.0008,
+    minLiq:     parseFloat(document.getElementById('cfg-minliq').value) || 80,
+    direction:  document.getElementById('cfg-dir').value || 'BOTH',
+    apiKey:     document.getElementById('cfg-apikey').value.trim(),
+  };
+}
+
+// ─── EXCLUDED (major cap) ───
+const EXCLUDED = new Set(['BTCUSDT','ETHUSDT','BNBUSDT','SOLUSDT','XRPUSDT','ADAUSDT','DOGEUSDT','TRXUSDT','AVAXUSDT','LINKUSDT','DOTUSDT','MATICUSDT','LTCUSDT','BCHUSDT','UNIUSDT','ATOMUSDT']);
+
+// ─── CRITERIA DEFINITION (10 items, mirrors bot) ───
+const CRITERIA = [
+  { id:'OI_MULTI_TF', label:'OI多時框同向',   desc:'15m/1h/4h OI chgSpanPct 至少3個同向' },
+  { id:'HTF_ALIGNED',  label:'HTF1h對齊',     desc:'HTF1h slope與交易方向一致 >|0.0005|' },
+  { id:'FUNDING_OK',   label:'Funding正常',   desc:'|FUND8H last| < 0.0005（不擁擠）' },
+  { id:'CVD_STRONG',   label:'CVD強勢',       desc:'模擬 |cvdNorm|>0.3 方向一致' },
+  { id:'OBP_SUPPORT',  label:'買賣牆支撐',     desc:'order book pressure 比值支持' },
+  { id:'BIG_ORDER',    label:'近期大單',       desc:'5分鐘內有大單（模擬成交量突破）' },
+  { id:'EFF_ALIGNED',  label:'效率比對齊',     desc:'effRatio>1.2(LONG) / <0.8(SHORT)' },
+  { id:'SPREAD_OK',    label:'Spread正常',    desc:'Spread% ≤ maxSpread' },
+  { id:'VOL_SPIKE',    label:'量能突破',       desc:'qvolSpikeRatio ≥ 1.3' },
+  { id:'COMP_TIGHT',   label:'壓縮形態',       desc:'15m rangePct < 2%' },
+];
+
+// ─── LOG ───
+function addLog(msg, type='info') {
+  const ts = new Date().toLocaleTimeString('zh-TW',{hour12:false});
+  state.logs.unshift({ ts, msg, type });
+  if (state.logs.length > 1000) state.logs.pop();
+  renderLog();
+}
+
+function renderLog() {
+  const box = document.getElementById('logbox');
+  const showInfo   = document.getElementById('log-info').checked;
+  const showSignal = document.getElementById('log-signal').checked;
+  const showAI     = document.getElementById('log-ai').checked;
+  const showWarn   = document.getElementById('log-warn').checked;
+  const filtered = state.logs.filter(l => {
+    if (l.type === 'info'   && !showInfo)   return false;
+    if (l.type === 'signal' && !showSignal) return false;
+    if (l.type === 'ai'     && !showAI)     return false;
+    if (l.type === 'warn'   && !showWarn)   return false;
+    return true;
+  });
+  box.innerHTML = filtered.slice(0,200).map(l => `
+    <div class="log-entry log-${l.type}">
+      <span class="log-time">[${l.ts}]</span> ${escHtml(l.msg)}
+    </div>`).join('');
+}
+
+function escHtml(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+// ─── BINANCE PUBLIC REST ───
+async function binanceFetch(path, params={}) {
+  const qs = Object.entries(params).filter(([,v])=>v!==undefined&&v!=='').map(([k,v])=>`${k}=${v}`).join('&');
+  const url = `https://fapi.binance.com${path}${qs?'?'+qs:''}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status} ${path}`);
+  return res.json();
+}
+async function load24hTickers() {
+  try {
+    const arr = await binanceFetch('/fapi/v1/ticker/24hr');
+    state.ticker24h.clear();
+    for (const t of arr) {
+      state.ticker24h.set(t.symbol, {
+        quoteVol: +t.quoteVolume,
+        chg24h:   +t.priceChangePercent,
+        lastPrice:+t.lastPrice,
+        high:     +t.highPrice,
+        low:      +t.lowPrice,
+      });
+    }
+    addLog(`24h Tickers 已載入 ${state.ticker24h.size} 個標的`, 'info');
+  } catch(e) { addLog(`Ticker 載入失敗: ${e.message}`, 'warn'); }
+}
+
+// ─── 批次抓全部 bookTicker（避免逐個查詢 404）───
+const bookTickerCache = { ts: 0, data: new Map() };
+async function refreshAllBookTickers() {
+  try {
+    const arr = await binanceFetch('/fapi/v1/bookTicker'); // 無 symbol = 全部
+    bookTickerCache.data.clear();
+    for (const d of arr) {
+      const bid = +d.bidPrice, ask = +d.askPrice;
+      const bidQty = +d.bidQty, askQty = +d.askQty;
+      const mid = (bid+ask)/2;
+      const spreadPct = mid > 0 ? (ask-bid)/mid : 0;
+      bookTickerCache.data.set(d.symbol, {bid,ask,mid,bidQty,askQty,spreadPct});
+    }
+    bookTickerCache.ts = Date.now();
+    addLog(`BookTicker 批次更新 ${bookTickerCache.data.size} 個`, 'info');
+  } catch(e) {
+    addLog(`BookTicker 批次失敗: ${e.message}`, 'warn');
+  }
+}
+
+function fetchBookTicker(symbol) {
+  // 直接從快取讀，不發個別 API
+  return Promise.resolve(bookTickerCache.data.get(symbol) || null);
+}
+
+async function fetchKlines(symbol, interval, limit) {
+  const key = `${symbol}|${interval}|${limit}`;
+  const cached = state.klineCache.get(key);
+  if (cached && Date.now()-cached.ts < 60000) return cached.data;
+  try {
+    const d = await binanceFetch('/fapi/v1/klines',{symbol,interval,limit});
+    state.klineCache.set(key, {ts:Date.now(), data:d});
+    return d;
+  } catch(e) { return []; }
+}
+
+async function fetchOIHist(symbol, period, limit) {
+  const key = `OI|${symbol}|${period}`;
+  const cached = state.oiCache.get(key);
+  if (cached && Date.now()-cached.ts < 60000) return cached.data;
+  try {
+    const d = await binanceFetch('/futures/data/openInterestHist',{symbol,period,limit});
+    const data = Array.isArray(d) ? d : [];
+    state.oiCache.set(key,{ts:Date.now(),data});
+    return data;
+  } catch(e) { return []; }
+}
+
+async function fetchFunding(symbol) {
+  const key = `FUND|${symbol}`;
+  const cached = state.fundCache.get(key);
+  if (cached && Date.now()-cached.ts < 60000) return cached.data;
+  try {
+    const d = await binanceFetch('/fapi/v1/fundingRate',{symbol,limit:6});
+    state.fundCache.set(key,{ts:Date.now(),data:d});
+    return d;
+  } catch(e) { return []; }
+}
+
+// ─── ANALYTICS ───
+function calcOI(arr) {
+  if (!arr||arr.length<4) return null;
+  const series = arr.map(x=>+x.sumOpenInterest).filter(v=>isFinite(v)&&v>0);
+  if (series.length<4) return null;
+  const last=series[series.length-1], prev=series[series.length-2], first=series[0];
+  return {
+    oiNow:last,
+    oiChgLastPct: prev>0?(last-prev)/prev:0,
+    oiChgSpanPct: first>0?(last-first)/first:0,
+  };
+}
+
+function calcTrend(klines) {
+  if (!klines||klines.length<5) return {retSpan:0,slopePerBar:0,lastClose:null};
+  const closes = klines.map(k=>+k[4]).filter(v=>isFinite(v)&&v>0);
+  if (closes.length<5) return {retSpan:0,slopePerBar:0,lastClose:null};
+  const last=closes[closes.length-1],first=closes[0];
+  const retSpan=first>0?(last-first)/first:0;
+  const slopePerBar=closes.length>1?retSpan/(closes.length-1):0;
+  return {retSpan,slopePerBar,lastClose:last};
+}
+
+function calcVolSpike(klines) {
+  if (!klines||klines.length<10) return 0;
+  const vols = klines.map(k=>+k[7]).filter(v=>isFinite(v)&&v>=0);
+  if (vols.length<5) return 0;
+  const avg = vols.reduce((a,b)=>a+b,0)/vols.length;
+  return avg>0 ? vols[vols.length-1]/avg : 0;
+}
+
+function calcRange(klines) {
+  if (!klines||klines.length<5) return 1;
+  const highs=klines.map(k=>+k[2]).filter(v=>isFinite(v)&&v>0);
+  const lows=klines.map(k=>+k[3]).filter(v=>isFinite(v)&&v>0);
+  const lastClose=+klines[klines.length-1][4];
+  if(!lastClose||!highs.length||!lows.length) return 1;
+  const hh=Math.max(...highs), ll=Math.min(...lows);
+  return (hh-ll)/lastClose;
+}
+
+// ─── EVALUATE CRITERIA (10 items) ───
+async function evaluateCriteria(symbol, side, book, ticker, klines1m) {
+  const cfg = getCfg();
+  const results = {};
+
+  // 1. OI_MULTI_TF
+  try {
+    const oi15 = calcOI(await fetchOIHist(symbol,'15m',8));
+    const oi1h  = calcOI(await fetchOIHist(symbol,'1h',8));
+    const oi4h  = calcOI(await fetchOIHist(symbol,'4h',8));
+    let sameDir = 0;
+    for (const o of [oi15,oi1h,oi4h]) {
+      if (!o) continue;
+      if (side==='LONG' && o.oiChgSpanPct>0.003) sameDir++;
+      if (side==='SHORT'&& o.oiChgSpanPct<-0.003) sameDir++;
+    }
+    results.OI_MULTI_TF = sameDir >= 2;
+  } catch(e) { results.OI_MULTI_TF = false; }
+
+  // 2. HTF_ALIGNED (1h slope)
+  try {
+    const kl1h = await fetchKlines(symbol,'1h',24);
+    const m1h = calcTrend(kl1h);
+    if (side==='LONG')  results.HTF_ALIGNED = m1h.slopePerBar > 0.0005;
+    else                results.HTF_ALIGNED = m1h.slopePerBar < -0.0005;
+  } catch(e) { results.HTF_ALIGNED = false; }
+
+  // 3. FUNDING_OK
+  try {
+    const fa = await fetchFunding(symbol);
+    const last = fa.length ? +fa[fa.length-1].fundingRate : null;
+    results.FUNDING_OK = last !== null && Math.abs(last) < 0.0005;
+  } catch(e) { results.FUNDING_OK = false; }
+
+  // 4. CVD_STRONG (mock via takerBuy vs takerSell from 1m klines)
+  try {
+    const kl1m = klines1m||await fetchKlines(symbol,'1m',20);
+    let buyVol=0,sellVol=0;
+    for (const k of kl1m.slice(-10)) {
+      const vol=+k[5], buy=+k[9];
+      buyVol+=buy; sellVol+=(vol-buy);
+    }
+    const tot=buyVol+sellVol;
+    const cvdNorm = tot>0?(buyVol-sellVol)/tot:0;
+    if (side==='LONG')  results.CVD_STRONG = cvdNorm > 0.2;
+    else                results.CVD_STRONG = cvdNorm < -0.2;
+  } catch(e) { results.CVD_STRONG = false; }
+
+  // 5. OBP_SUPPORT (bid/ask qty ratio from bookTicker)
+  if (book) {
+    const ratio = book.askQty>0 ? book.bidQty/book.askQty : 1;
+    if (side==='LONG')  results.OBP_SUPPORT = ratio > 1.4;
+    else                results.OBP_SUPPORT = ratio < 0.7;
+  } else results.OBP_SUPPORT = false;
+
+  // 6. BIG_ORDER (recent 5m volume spike vs 30m avg)
+  try {
+    const kl5m = await fetchKlines(symbol,'5m',12);
+    const spk = calcVolSpike(kl5m);
+    results.BIG_ORDER = spk >= 1.8;
+  } catch(e) { results.BIG_ORDER = false; }
+
+  // 7. EFF_ALIGNED (ret1m / avg vol-weighted)
+  try {
+    const kl1m_eff = klines1m||await fetchKlines(symbol,'1m',20);
+    const ret1m = calcTrend(kl1m_eff).retSpan;
+    if (side==='LONG')  results.EFF_ALIGNED = ret1m > 0.0015;
+    else                results.EFF_ALIGNED = ret1m < -0.0015;
+  } catch(e) { results.EFF_ALIGNED = false; }
+
+  // 8. SPREAD_OK
+  results.SPREAD_OK = book ? book.spreadPct <= cfg.maxSpread : false;
+
+  // 9. VOL_SPIKE (1m qvol spike)
+  try {
+    const kl1m_v = klines1m||await fetchKlines(symbol,'1m',60);
+    const spk = calcVolSpike(kl1m_v);
+    results.VOL_SPIKE = spk >= 1.3;
+  } catch(e) { results.VOL_SPIKE = false; }
+
+  // 10. COMP_TIGHT (15m rangePct < 2%)
+  try {
+    const kl15 = await fetchKlines(symbol,'15m',20);
+    const rng = calcRange(kl15);
+    results.COMP_TIGHT = rng < 0.02;
+  } catch(e) { results.COMP_TIGHT = false; }
+
+  return results;
+}
+
+// ─── SCORE & AI CONFIDENCE (based on criteria) ───
+function computeScore(criteria) {
+  return Object.values(criteria).filter(Boolean).length;
+}
+
+function estimateConfidence(score, side, book, ticker) {
+  // Mirror bot formula: 50 + (passed × 10)
+  let conf = 50 + score * 10;
+  // small adjustments
+  if (book && book.spreadPct < 0.0002) conf += 2;
+  if (ticker && Math.abs(ticker.chg24h) > 5) conf += 3;
+  return Math.min(100, Math.round(conf));
+}
+
+function estimateRR(mid, slPct, tpPct) {
+  if (!slPct || !tpPct) return 0;
+  return Math.round((tpPct/slPct)*100)/100;
+}
+
+// ─── ESTIMATE SL / TP from klines ───
+function estimateSLTP(klines15m, klines1h, side, mid) {
+  // SL: compression boundary or ATR proxy
+  let sl = null, tp = null;
+  try {
+    const highs15 = (klines15m||[]).map(k=>+k[2]).filter(v=>v>0);
+    const lows15  = (klines15m||[]).map(k=>+k[3]).filter(v=>v>0);
+    const highs1h = (klines1h||[]).map(k=>+k[2]).filter(v=>v>0);
+    const lows1h  = (klines1h||[]).map(k=>+k[3]).filter(v=>v>0);
+    if (side==='LONG') {
+      const swLo = lows15.length ? Math.min(...lows15.slice(-15)) : 0;
+      const lo1h = lows1h.length ? Math.min(...lows1h.slice(-10)) : 0;
+      sl = Math.min(swLo, lo1h||swLo) * 0.999;
+      const swHi1h = highs1h.length ? Math.max(...highs1h.slice(-10)) : 0;
+      tp = swHi1h * 1.001;
+    } else {
+      const swHi = highs15.length ? Math.max(...highs15.slice(-15)) : 0;
+      const hi1h = highs1h.length ? Math.max(...highs1h.slice(-10)) : 0;
+      sl = Math.max(swHi, hi1h||swHi) * 1.001;
+      const swLo1h = lows1h.length ? Math.min(...lows1h.slice(-10)) : 0;
+      tp = swLo1h * 0.999;
+    }
+  } catch(e) {}
+  // fallback: fixed %
+  if (!sl || sl<=0) sl = side==='LONG' ? mid*(1-0.025) : mid*(1+0.025);
+  if (!tp || tp<=0) tp = side==='LONG' ? mid*(1+0.06)  : mid*(1-0.06);
+  const slPct = Math.abs(mid-sl)/mid;
+  const tpPct = Math.abs(mid-tp)/mid;
+  return { sl, tp, slPct, tpPct };
+}
+
+// ─── DETERMINE DIRECTION ───
+function determineSide(ticker, klines1m, book, cfg) {
+  // look at ret1m + CVD direction
+  if (cfg.direction !== 'BOTH') return cfg.direction;
+  try {
+    let buyVol=0,sellVol=0;
+    for (const k of (klines1m||[]).slice(-10)) {
+      const vol=+k[5], buy=+k[9];
+      buyVol+=buy; sellVol+=(vol-buy);
+    }
+    const cvdNorm = (buyVol+sellVol)>0?(buyVol-sellVol)/(buyVol+sellVol):0;
+    const ret1m = calcTrend(klines1m).retSpan;
+    if (cvdNorm > 0.15 && ret1m > 0)  return 'LONG';
+    if (cvdNorm < -0.15 && ret1m < 0) return 'SHORT';
+    return ticker&&ticker.chg24h>0?'LONG':'SHORT';
+  } catch(e) { return 'LONG'; }
+}
+
+// ─── AI SCORING via Anthropic API ───
+async function callAIScore(symbol, side, criteria, mid, slPct, tpPct, rrCalc, apiKey) {
+  if (!apiKey) return null;
+  const passedList = CRITERIA.filter(c=>criteria[c.id]).map(c=>c.label).join(', ');
+  const failedList = CRITERIA.filter(c=>!criteria[c.id]).map(c=>c.label).join(', ');
+  const prompt = `你是TRIDENT量化交易機器人的評估模組。
+標的: ${symbol}  方向: ${side}  當前Mid: ${mid}
+SL%: ${(slPct*100).toFixed(2)}%  TP%: ${(tpPct*100).toFixed(2)}%  RR: ${rrCalc}
+通過項目(${CRITERIA.filter(c=>criteria[c.id]).length}/10): ${passedList||'無'}
+未通過項目: ${failedList||'無'}
+
+請評估這個潛在信號，回覆JSON格式:
+{"confidence": 0-100整數, "aiWouldTrade": true/false, "reason": "一句話說明", "keyStrengths": ["項目1","項目2"], "keyWeaknesses": ["項目1"]}
+只回覆JSON，不要多餘文字。`;
+
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method:'POST',
+      headers:{'Content-Type':'application/json','x-api-key':apiKey,'anthropic-version':'2023-06-01'},
+      body: JSON.stringify({
+        model:'claude-sonnet-4-20250514',
+        max_tokens:300,
+        messages:[{role:'user',content:prompt}]
+      })
+    });
+    const d = await res.json();
+    const txt = d?.content?.[0]?.text||'{}';
+    try {
+      const j = JSON.parse(txt.match(/\{[\s\S]*\}/)?.[0]||'{}');
+      return j;
+    } catch(e) { return null; }
+  } catch(e) { return null; }
+}
+
+// ─── MAIN SCAN LOOP ───
+async function runScanLoop() {
+  if (!state.running) return;
+  const cfg = getCfg();
+  state.loopCount++;
+  document.getElementById('st-loops').textContent = state.loopCount;
+
+  addLog(`=== LOOP #${state.loopCount} 開始 ===`, 'info');
+
+  try {
+    // 1. Load tickers
+    await load24hTickers();
+
+    // 2. Filter tradable universe
+    const universe = [];
+    for (const [sym, t] of state.ticker24h) {
+      if (EXCLUDED.has(sym)) continue;
+      if (!sym.endsWith('USDT')) continue;
+      if (sym.includes('_')) continue;
+      if (t.quoteVol < 10000000) continue; // min 1M daily vol
+      const range = t.lastPrice>0?(t.high-t.low)/t.lastPrice:0;
+      universe.push({sym, score: t.quoteVol*range, t});
+    }
+    universe.sort((a,b)=>b.score-a.score);
+    const topN = universe.slice(0, cfg.topN*2); // scan 2x then filter
+
+    addLog(`候選標的 ${topN.length} 個 (Top by vol×range)`, 'info');
+    updateScanOverlay(true, '批次更新 BookTicker...');
+    await refreshAllBookTickers();
+
+    // 3. Scan each candidate
+    let signalCount = 0;
+    for (let i=0; i<topN.length && i<cfg.topN*2; i++) {
+      const {sym, t} = topN[i];
+      if (!state.running) break;
+      updateScanOverlay(true, `掃描 ${sym} (${i+1}/${topN.length})`);
+
+      try {
+        // book + klines
+        const [book, klines1m, klines15m, klines1h] = await Promise.all([
+          fetchBookTicker(sym),
+          fetchKlines(sym,'1m',60),
+          fetchKlines(sym,'15m',40),
+          fetchKlines(sym,'1h',24),
+        ]);
+
+        if (!book) continue;
+
+        // spread/liq guard
+        if (book.spreadPct > cfg.maxSpread) continue;
+        if ((book.bidQty+book.askQty) < cfg.minLiq) continue;
+
+        const side = determineSide(t, klines1m, book, cfg);
+
+        // Direction filter
+        if (cfg.direction!=='BOTH' && cfg.direction!==side) continue;
+
+        // Evaluate 10 criteria
+        const criteria = await evaluateCriteria(sym, side, book, t, klines1m);
+        const score = computeScore(criteria);
+
+        if (score < 6) {
+          // 記錄未達標的缺項（用於統計「大多缺什麼」）
+          const missing = CRITERIA.filter(c=>!criteria[c.id]).map(c=>c.id);
+          for (const m of missing) {
+            state.missingCounts[m] = (state.missingCounts[m]||0)+1;
+          }
+          state.belowThresholdCount = (state.belowThresholdCount||0)+1;
+          continue; // 6項以下不上榜
+        }
+
+        // SL/TP estimation
+        const {sl,tp,slPct,tpPct} = estimateSLTP(klines15m, klines1h, side, book.mid);
+
+        // SL/TP gates
+        if (slPct < cfg.minSL || slPct > cfg.maxSL) continue;
+        if (tpPct < 0.012) continue;
+
+        const rrCalc = Math.round((tpPct/slPct)*100)/100;
+        if (rrCalc < cfg.minRR) continue;
+
+        const conf = estimateConfidence(score, side, book, t);
+        const aiLikely = score >= 7; // 7+/10 → AI likely to trade
+
+        // AI scoring (if API key provided and score is interesting)
+        let aiResult = null;
+        if (cfg.apiKey && score >= 6) {
+          addLog(`🤖 AI評估 ${sym}...`, 'ai');
+          aiResult = await callAIScore(sym, side, criteria, book.mid, slPct, tpPct, rrCalc, cfg.apiKey);
+          if (aiResult) {
+            addLog(`🤖 AI ${sym}: conf=${aiResult.confidence} trade=${aiResult.aiWouldTrade} | ${aiResult.reason}`, 'ai');
+          }
+        }
+
+        const finalAiLikely = aiResult ? aiResult.aiWouldTrade : aiLikely;
+        const finalConf = aiResult ? aiResult.confidence : conf;
+
+        const signal = {
+          ts: new Date().toISOString(),
+          tsHour: new Date().getHours(),
+          symbol: sym,
+          side,
+          mid: book.mid,
+          sl, tp, slPct, tpPct,
+          rr: rrCalc,
+          score,
+          conf: finalConf,
+          aiLikely: finalAiLikely,
+          criteria,
+          aiResult,
+          chg24h: t.chg24h,
+          quoteVol: t.quoteVol,
+        };
+
+        state.signals.unshift(signal);
+        if (state.signals.length > 500) state.signals.pop();
+
+        // Statistics
+        const stSym = state.statsBySymbol.get(sym) || {count:0, aiCount:0, scores:[]};
+        stSym.count++;
+        if (finalAiLikely) stSym.aiCount++;
+        stSym.scores.push(score);
+        stSym.lastScore = score;
+        state.statsBySymbol.set(sym, stSym);
+
+        state.statsByHour[signal.tsHour] = (state.statsByHour[signal.tsHour]||0)+1;
+
+        // Criteria counts
+        for (const c of CRITERIA) {
+          if (!state.criteriaCounts[c.id]) state.criteriaCounts[c.id] = {pass:0,total:0};
+          state.criteriaCounts[c.id].total++;
+          if (criteria[c.id]) state.criteriaCounts[c.id].pass++;
+        }
+
+        signalCount++;
+        addLog(`📡 SIGNAL ${sym} ${side} mid=${book.mid.toFixed(6)} RR=${rrCalc} score=${score}/10 aiLikely=${finalAiLikely}`, 'signal');
+
+      } catch(e) {
+        // silent
+      }
+      await sleep(80); // rate limit protection
+    }
+
+    addLog(`Loop #${state.loopCount} 完成: ${signalCount} 個信號`, 'info');
+    updateStats();
+    renderSignalTable();
+    renderStatistics();
+    renderHeatmap();
+
+  } catch(e) {
+    addLog(`Loop錯誤: ${e.message}`, 'warn');
+  }
+
+  updateScanOverlay(false);
+
+  // Schedule next loop
+  if (state.running) {
+    state.loopTimer = setTimeout(runScanLoop, cfg.loopSec*1000);
+  }
+}
+
+function sleep(ms) { return new Promise(r=>setTimeout(r,ms)); }
+
+// ─── UI UPDATES ───
+function updateStats() {
+  const sig = state.signals;
+  document.getElementById('st-signals').textContent = sig.length;
+  document.getElementById('st-ai').textContent = sig.filter(s=>s.aiLikely).length;
+  document.getElementById('st-longs').textContent = sig.filter(s=>s.side==='LONG').length;
+  document.getElementById('st-shorts').textContent = sig.filter(s=>s.side==='SHORT').length;
+  const cfg = getCfg();
+  document.getElementById('sim-equity-display').textContent = '$'+cfg.equity.toLocaleString();
+  document.getElementById('equity-mini').textContent = '$'+cfg.equity.toLocaleString();
+}
+
+function updateScanOverlay(show, txt='') {
+  const ov = document.getElementById('scan-overlay');
+  ov.style.display = show ? 'flex' : 'none';
+  if (txt) document.getElementById('scan-sym-txt').textContent = txt;
+}
+
+function renderSignalTable() {
+  const tbody = document.getElementById('signal-tbody');
+  const noSig = document.getElementById('no-signal');
+  const search = document.getElementById('search-sym').value.toUpperCase();
+
+  let sigs = state.signals;
+  if (search) sigs = sigs.filter(s=>s.symbol.includes(search));
+
+  if (sigs.length === 0) {
+    tbody.innerHTML = '';
+    noSig.style.display = 'block';
+    return;
+  }
+  noSig.style.display = 'none';
+
+  tbody.innerHTML = sigs.slice(0,100).map((s,i) => {
+    const timeStr = s.ts.slice(11,19);
+    const sideBadge = s.side==='LONG'
+      ? `<span class="badge badge-long">LONG ↑</span>`
+      : `<span class="badge badge-short">SHORT ↓</span>`;
+
+    const pipHtml = CRITERIA.map(c => {
+      const ok = s.criteria[c.id];
+      const cls = ok ? (s.score>=8?'pip hot':'pip on') : 'pip';
+      return `<div class="${cls}" title="${c.label}: ${ok?'✓':'✗'}"></div>`;
+    }).join('');
+
+    const chips = CRITERIA.slice(0,5).map(c => {
+      const ok = s.criteria[c.id];
+      return `<span class="chip ${ok?'ok':'bad'}">${c.label}</span>`;
+    }).join('');
+
+    const aiMark = s.aiLikely
+      ? `<span class="badge badge-ai">🤖 AI進場</span>`
+      : `<span style="color:var(--text3);font-size:10px;">—</span>`;
+
+    const rowCls = s.aiLikely ? 'ai-likely' : '';
+
+    const slPctStr = (s.slPct*100).toFixed(2)+'%';
+    const tpPctStr = (s.tpPct*100).toFixed(2)+'%';
+    const rrStr = s.rr.toFixed(2);
+
+    const scoreColor = s.score>=8?'var(--red)':s.score>=6?'var(--yellow)':'var(--green)';
+
+    return `<tr class="${rowCls}" onclick="showDetail(${i})">
+      <td style="color:var(--text3)">${timeStr}</td>
+      <td style="color:var(--cyan);font-weight:600">${s.symbol}</td>
+      <td>${sideBadge}</td>
+      <td>${s.mid.toFixed(s.mid<1?6:s.mid<100?4:2)}</td>
+      <td style="color:var(--red)">${slPctStr}</td>
+      <td style="color:var(--green)">${tpPctStr}</td>
+      <td style="color:var(--yellow);font-weight:600">${rrStr}</td>
+      <td><span style="color:${scoreColor};font-family:'Orbitron',sans-serif;font-weight:700">${s.score}/10</span></td>
+      <td><div class="score-pip-wrap">${pipHtml}</div></td>
+      <td>${aiMark}</td>
+      <td><div class="criteria-chips">${chips}</div></td>
+      <td><span style="color:var(--cyan);cursor:pointer;font-size:12px">🔍</span></td>
+    </tr>`;
+  }).join('');
+}
+
+function renderStatistics() {
+  // Missing criteria (why things fail to reach 6/10)
+  const missingEl = document.getElementById('missing-stats');
+  const belowEl = document.getElementById('below-count');
+  const totalBelow = state.belowThresholdCount || 0;
+  if (belowEl) belowEl.textContent = `共 ${totalBelow} 個標的未達標`;
+
+  const missingArr = CRITERIA.map(c => ({
+    c,
+    count: state.missingCounts[c.id] || 0
+  })).sort((a,b) => b.count - a.count);
+
+  const maxMissing = Math.max(1, ...missingArr.map(x=>x.count));
+  const missingHtml = missingArr.map(({c, count}) => {
+    if (!count) return '';
+    const pct = Math.round(count / Math.max(1, totalBelow) * 100);
+    const barW = Math.round(count/maxMissing*100);
+    const color = pct>=70?'var(--red)':pct>=40?'var(--orange)':'var(--yellow)';
+    return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+      <div style="width:90px;color:var(--text2);font-size:11px;white-space:nowrap">${c.label}</div>
+      <div style="flex:1;background:var(--bg3);border-radius:2px;height:7px;overflow:hidden">
+        <div style="width:${barW}%;height:100%;background:${color};border-radius:2px"></div>
+      </div>
+      <div style="width:46px;text-align:right;color:${color};font-size:11px;font-family:'Share Tech Mono',monospace">${count}次(${pct}%)</div>
+    </div>`;
+  }).join('');
+  if (missingEl) missingEl.innerHTML = missingHtml || '<div style="color:var(--text3)">掃描後顯示...</div>';
+
+  // Criteria pass rates
+  const critHtml = CRITERIA.map(c => {
+    const ct = state.criteriaCounts[c.id];
+    if (!ct||!ct.total) return '';
+    const pct = Math.round(ct.pass/ct.total*100);
+    const color = pct>=70?'var(--green)':pct>=40?'var(--yellow)':'var(--red)';
+    return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+      <div style="width:120px;font-size:11px;color:var(--text2)">${c.label}</div>
+      <div style="flex:1;background:var(--bg3);border-radius:2px;height:6px;overflow:hidden">
+        <div style="width:${pct}%;height:100%;background:${color};border-radius:2px"></div>
+      </div>
+      <div style="width:36px;text-align:right;color:${color};font-size:11px;font-family:'Share Tech Mono',monospace">${pct}%</div>
+    </div>`;
+  }).join('');
+  document.getElementById('criteria-stats').innerHTML = critHtml||'<div style="color:var(--text3)">掃描後顯示...</div>';
+
+  // Top symbols
+  const symArr = Array.from(state.statsBySymbol.entries())
+    .sort((a,b)=>b[1].count-a[1].count).slice(0,10);
+  const topHtml = symArr.map(([sym,st]) => {
+    const aiPct = st.count>0?Math.round(st.aiCount/st.count*100):0;
+    return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:5px;">
+      <div style="width:90px;color:var(--cyan);font-family:'Share Tech Mono',monospace;font-size:11px">${sym.replace('USDT','')}</div>
+      <div style="flex:1;background:var(--bg3);border-radius:2px;height:5px">
+        <div style="width:${Math.min(100,aiPct)}%;height:100%;background:var(--purple);border-radius:2px"></div>
+      </div>
+      <div style="color:var(--text2);font-size:10px">${st.count}次 AI:${aiPct}%</div>
+    </div>`;
+  }).join('');
+  document.getElementById('top-symbols').innerHTML = topHtml||'<div style="color:var(--text3)">掃描後顯示...</div>';
+
+  // Hourly chart
+  const maxH = Math.max(1,...state.statsByHour);
+  const hourHtml = state.statsByHour.map((v,h) => {
+    const ht = Math.round((v/maxH)*72)||2;
+    const isNow = new Date().getHours()===h;
+    return `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:2px">
+      <div style="width:100%;height:${ht}px;background:${isNow?'var(--yellow)':'var(--cyan)'};border-radius:1px 1px 0 0;opacity:${v>0?'.8':'.15'}"></div>
+      ${h%4===0?`<div style="font-size:8px;color:var(--text3)">${h}</div>`:''}
+    </div>`;
+  }).join('');
+  document.getElementById('hourly-chart').innerHTML = hourHtml;
+
+  // RR Distribution
+  const rrBuckets = {'1.5-2':0,'2-3':0,'3-5':0,'5+':0};
+  for (const s of state.signals) {
+    if (s.rr < 2) rrBuckets['1.5-2']++;
+    else if (s.rr < 3) rrBuckets['2-3']++;
+    else if (s.rr < 5) rrBuckets['3-5']++;
+    else rrBuckets['5+']++;
+  }
+  const rrTotal = Object.values(rrBuckets).reduce((a,b)=>a+b,1);
+  const rrHtml = Object.entries(rrBuckets).map(([k,v]) => {
+    const pct = Math.round(v/rrTotal*100);
+    return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+      <div style="width:50px;color:var(--yellow);font-size:11px">RR ${k}</div>
+      <div style="flex:1;background:var(--bg3);border-radius:2px;height:6px">
+        <div style="width:${pct}%;height:100%;background:var(--yellow);border-radius:2px;opacity:.8"></div>
+      </div>
+      <div style="color:var(--text2);font-size:11px">${v}件</div>
+    </div>`;
+  }).join('');
+  document.getElementById('rr-dist').innerHTML = rrHtml||'<div style="color:var(--text3)">掃描後顯示...</div>';
+}
+
+function renderHeatmap() {
+  const grid = document.getElementById('heatmap-grid');
+  const syms = Array.from(state.statsBySymbol.entries())
+    .sort((a,b)=>b[1].count-a[1].count).slice(0,40);
+
+  if (!syms.length) {
+    grid.innerHTML = '<div style="color:var(--text3);font-size:12px;padding:20px">掃描後顯示熱力圖...</div>';
+    return;
+  }
+
+  const maxCount = Math.max(1,...syms.map(([,s])=>s.count));
+
+  grid.innerHTML = syms.map(([sym,st]) => {
+    const intensity = st.count/maxCount;
+    const bg = st.aiCount>0
+      ? `rgba(187,68,255,${0.1+intensity*0.5})`
+      : `rgba(0,212,255,${0.05+intensity*0.35})`;
+    const border = st.aiCount>0?'var(--purple)':'var(--border)';
+    const symShort = sym.replace('USDT','');
+    const avgScore = st.scores.length ? (st.scores.reduce((a,b)=>a+b,0)/st.scores.length).toFixed(1) : '—';
+    return `<div class="hm-cell" style="background:${bg};border:1px solid ${border};min-width:80px;" onclick="filterBySymbol('${sym}')">
+      <div style="color:${st.aiCount>0?'var(--purple)':'var(--cyan)'};font-family:'Orbitron',sans-serif;font-size:11px;font-weight:700">${symShort}</div>
+      <div style="color:var(--text2);font-size:10px;margin-top:2px">${st.count}次</div>
+      <div style="color:var(--text3);font-size:9px">avg ${avgScore}/10</div>
+      ${st.aiCount>0?`<div style="color:var(--purple);font-size:9px">AI:${st.aiCount}</div>`:''}
+    </div>`;
+  }).join('');
+}
+
+// ─── MODAL DETAIL ───
+function showDetail(idx) {
+  const sigs = state.signals;
+  const search = document.getElementById('search-sym').value.toUpperCase();
+  let filtered = search ? sigs.filter(s=>s.symbol.includes(search)) : sigs;
+  const s = filtered[idx];
+  if (!s) return;
+
+  document.getElementById('modal-title').textContent = `${s.symbol} — ${s.side} 信號詳情`;
+  const aiBlock = s.aiResult ? `
+    <div style="background:rgba(187,68,255,.1);border:1px solid var(--purple);border-radius:6px;padding:12px;margin-top:12px;">
+      <div style="color:var(--purple);font-size:10px;letter-spacing:2px;margin-bottom:8px;">AI 評估結果</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-family:'Share Tech Mono',monospace;font-size:12px;">
+        <div><span style="color:var(--text3)">信心度</span><br><span style="color:var(--purple);font-size:18px;font-family:'Orbitron',sans-serif">${s.aiResult.confidence}</span></div>
+        <div><span style="color:var(--text3)">建議交易</span><br><span style="color:${s.aiResult.aiWouldTrade?'var(--green)':'var(--red)'};font-size:14px">${s.aiResult.aiWouldTrade?'✅ 是':'❌ 否'}</span></div>
+      </div>
+      <div style="color:var(--text2);font-size:11px;margin-top:8px">${s.aiResult.reason||''}</div>
+    </div>` : '';
+
+  const allChips = CRITERIA.map(c => {
+    const ok = s.criteria[c.id];
+    return `<div class="chip ${ok?'ok':'bad'}" title="${c.desc}" style="font-size:11px;padding:3px 8px">
+      ${ok?'✓':'✗'} ${c.label}
+    </div>`;
+  }).join('');
+
+  document.getElementById('modal-body').innerHTML = `
+    <div class="modal-grid">
+      <div class="mrow"><div class="mlabel">標的</div><div class="mval" style="color:var(--cyan);font-size:16px;font-family:'Orbitron',sans-serif">${s.symbol}</div></div>
+      <div class="mrow"><div class="mlabel">方向</div><div class="mval">${s.side==='LONG'?'<span style="color:var(--green)">▲ LONG</span>':'<span style="color:var(--red)">▼ SHORT</span>'}</div></div>
+      <div class="mrow"><div class="mlabel">時間</div><div class="mval">${s.ts.replace('T',' ').slice(0,19)}</div></div>
+      <div class="mrow"><div class="mlabel">Mid Price</div><div class="mval">${s.mid.toFixed(s.mid<1?6:s.mid<100?4:2)}</div></div>
+      <div class="mrow"><div class="mlabel">止損 SL</div><div class="mval" style="color:var(--red)">${s.sl.toFixed(s.sl<1?6:4)} (${(s.slPct*100).toFixed(2)}%)</div></div>
+      <div class="mrow"><div class="mlabel">目標 TP</div><div class="mval" style="color:var(--green)">${s.tp.toFixed(s.tp<1?6:4)} (${(s.tpPct*100).toFixed(2)}%)</div></div>
+      <div class="mrow"><div class="mlabel">RR 比</div><div class="mval" style="color:var(--yellow);font-family:'Orbitron',sans-serif;font-size:18px">${s.rr}</div></div>
+      <div class="mrow"><div class="mlabel">評分</div><div class="mval" style="color:var(--yellow);font-family:'Orbitron',sans-serif;font-size:18px">${s.score}/10</div></div>
+      <div class="mrow"><div class="mlabel">AI標記</div><div class="mval">${s.aiLikely?'<span class="badge badge-ai">🤖 AI可能進場</span>':'—'}</div></div>
+      <div class="mrow"><div class="mlabel">24h變化</div><div class="mval" style="color:${s.chg24h>0?'var(--green)':'var(--red)'}">${s.chg24h?.toFixed(2)}%</div></div>
+    </div>
+    <div style="margin-top:14px;color:var(--cyan);font-size:10px;letter-spacing:2px;margin-bottom:8px">10項條件詳細</div>
+    <div class="criteria-full">${allChips}</div>
+    ${aiBlock}
+  `;
+  document.getElementById('modal').classList.add('open');
+}
+
+function closeModal() { document.getElementById('modal').classList.remove('open'); }
+document.getElementById('modal').addEventListener('click',e=>{if(e.target===e.currentTarget)closeModal();});
+
+function filterBySymbol(sym) {
+  document.getElementById('search-sym').value=sym;
+  showTab('signals');
+  renderSignalTable();
+}
+
+// ─── TAB SYSTEM ───
+function showTab(name) {
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  const tabs = ['signals','log','stats','heatmap'];
+  const idx = tabs.indexOf(name);
+  document.querySelectorAll('.tab')[idx]?.classList.add('active');
+  if (name==='stats') renderStatistics();
+  if (name==='heatmap') renderHeatmap();
+  if (name==='log') renderLog();
+}
+
+// ─── CONTROLS ───
+function startScanning() {
+  if (state.running) return;
+  state.running = true;
+
+  document.getElementById('btn-start').disabled = true;
+  document.getElementById('btn-stop').disabled = false;
+  document.getElementById('ws-dot').className = 'dot green';
+  document.getElementById('ws-txt').textContent = '掃描中';
+
+  addLog('▶ 掃描器已啟動', 'info');
+  updateScanOverlay(true,'初始化...');
+  runScanLoop();
+}
+
+function stopScanning() {
+  state.running = false;
+  if (state.loopTimer) clearTimeout(state.loopTimer);
+
+  document.getElementById('btn-start').disabled = false;
+  document.getElementById('btn-stop').disabled = true;
+  document.getElementById('ws-dot').className = 'dot red';
+  document.getElementById('ws-txt').textContent = '已停止';
+  updateScanOverlay(false);
+
+  addLog('■ 掃描器已停止', 'warn');
+}
+
+function clearAll() {
+  if (!confirm('確定清除所有記錄？')) return;
+  state.signals = [];
+  state.logs = [];
+  state.statsBySymbol.clear();
+  state.statsByHour.fill(0);
+  state.criteriaCounts = {};
+  state.missingCounts = {};
+  state.belowThresholdCount = 0;
+  state.loopCount = 0;
+  document.getElementById('st-loops').textContent = '0';
+  renderSignalTable();
+  renderStatistics();
+  renderHeatmap();
+  renderLog();
+  updateStats();
+  addLog('🗑 所有記錄已清除', 'info');
+}
+
+// ─── CLOCK ───
+setInterval(() => {
+  const now = new Date();
+  document.getElementById('clock-txt').textContent = now.toLocaleTimeString('zh-TW',{hour12:false});
+  const loop = document.getElementById('loop-txt');
+  if (state.running) {
+    loop.style.color = 'var(--cyan)';
+    loop.textContent = `LOOP #${state.loopCount}`;
+  }
+}, 1000);
+
+// ─── LOG FILTER LISTENERS ───
+['log-info','log-signal','log-ai','log-warn'].forEach(id => {
+  document.getElementById(id).addEventListener('change', renderLog);
+});
+
+// ─── INIT ───
+addLog('TRIDENT SCANNER 已載入 — 按「開始掃描」啟動', 'info');
+addLog('注意：本工具為純模擬，不執行任何真實下單', 'warn');
+renderSignalTable();
+updateStats();
+</script>
+</body>
+</html>
